@@ -1230,6 +1230,9 @@ def fused_moe_1stage(
 
 @functools.lru_cache(maxsize=2048)
 def get_block_size_M(token, topk, expert, inter_dim):
+    if get_gfx() == "gfx942" and expert >= 128 and inter_dim <= 1024:
+        # 128-row tiles are mostly padding here; 64 only pays off past 32 rows/expert
+        return 32 if token * topk <= 32 * expert else 64
     cu_num = get_cu_num()
     tileN = 128
     tgN = (inter_dim + tileN - 1) // tileN
