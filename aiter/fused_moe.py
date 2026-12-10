@@ -181,6 +181,11 @@ def _adaptive_moe_sort(
     return std
 
 
+def _opus_sort_prefers_mp(tokens, topk, num_experts):
+    # gfx942: multi-phase beats one-shot opus sort at >=128 experts or >64 routed slots
+    return get_gfx() == "gfx942" and (num_experts >= 128 or tokens * topk > 64)
+
+
 def _moe_sorting_impl(
     topk_ids,
     topk_weights,
@@ -255,6 +260,13 @@ def _moe_sorting_impl(
         aux_reverse_sorted = torch.empty(M * topk, dtype=dtypes.i32, device=device)
 
     if use_opus:
+        if (
+            dispatch_policy == 0
+            and not output_aux
+            and not return_local_topk_ids
+            and _opus_sort_prefers_mp(M, topk, num_experts)
+        ):
+            dispatch_policy = 2
         ws_size = aiter.moe_sorting_opus_get_workspace_size(
             M, num_experts, topk, dispatch_policy
         )
